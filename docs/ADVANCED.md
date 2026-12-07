@@ -23,8 +23,8 @@ Release builds link the whole bridge into that one GUP. Development builds can s
 ## Installation details
 
 ```powershell
-git clone https://github.com/cl0nazepamm/3dsmax-mcp.git
-cd 3dsmax-mcp
+git clone https://github.com/sunzhaokai95/3dsmax-ai-modeling-mcp.git
+cd 3dsmax-ai-modeling-mcp
 uv sync
 # build the bridge for your 3ds Max first: see "Building the native bridge"
 uv run python install.py

@@ -1,115 +1,231 @@
-# 3dsmax-mcp
+# 3ds Max AI 自动建模
 
-<p align="left">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="./docs/images/logo-white.png">
-    <img src="./docs/images/logo.png" alt="3dsmax-mcp logo" width="600">
-  </picture>
-</p>
+**把参考图和建模要求发给 AI，让它在 3ds Max 里创建模型，再通过对话继续修改。**
 
-<p align="left">
-  <a href="#-english"><strong>English</strong></a> ·
-  <a href="#-中文说明"><strong>中文说明</strong></a> ·
-  <a href="docs/mx-sdk-reference.md">MX SDK Reference</a> ·
-  <a href="docs/ADVANCED.md">Architecture & Build</a> ·
-  <a href="LICENSE">MIT License</a>
-</p>
+例如：“照这张图做一台带轮子的操作台”“屏幕再大一点”“给我正面、侧面和背面的截图”。AI 通过本项目连接你电脑上的 3ds Max，执行建模、查看结果和修改细节，最终保存为可继续编辑的 `.max` 场景。
 
----
+项目维护：**kk** · 仓库：**3dsmax-ai-modeling-mcp**
 
-## 🌐 English
+[看实际案例](#实际案例从多视图参考图到移动操作台) · [安装教程](#安装教程) · [开始建模](#第一次使用照着发给-ai) · [常见问题](#常见问题)
 
-A high-performance **Model Context Protocol (MCP)** server and native C++ bridge for controlling **Autodesk 3ds Max (2023–2027)** from AI agents (Claude, Cursor, Antigravity, Codex, OpenCode).
+## 实际案例：从多视图参考图到移动操作台
 
-### Key Capabilities & Enhancements
+这个案例展示了怎样根据一张包含正面、左右侧面、背面和透视的参考图，在 3ds Max 中建立移动操作台。
 
-- **Code Mode (~2k tokens vs ~103k):** Exposes a compact operational surface (`run_python`, `lookup_docs`, and 4 instance-routing tools) instead of flooding the context window with ~180 tool schemas.
-- **Zero-IPC Offline Documentation (`lookup_docs`) & Bilingual Discovery:** Instant (<1 ms) batch manual lookup, offline `sdk.*` reference, bundled workflow guides, and **Chinese + English synonym/intent search** across all ~180 tools—works even while 3ds Max is rendering, busy, or closed.
-- **O(1) In-Max Execution & Native UTF-8 Transport:** Server-side TTL-cached source stamps (`os.scandir`) eliminate per-call disk walks on 3ds Max's UI thread (~15 ms warm round-trip), with native UTF-8 serialization over the Named Pipe and in-process `mcp_bridge_call` (no 6× `\uXXXX` expansion on CJK names/paths).
-- **Set-of-Mark (SoM) Spatial Viewport Annotation:** Pass `annotate=True` to `capture_viewport` / `mx.capture_viewport` to project 3D scene bounds into 2D image coordinates, overlaying numbered `[#id Name]` badges, 2D bounding boxes, `0.0..1.0` normalized border rulers (matching `pick_component` / `mx.pick`), and a World XYZ orientation triad, returning structured `marks` metadata alongside `raw_file`.
-- **Session-Isolated Multi-Instance Routing & Live Progress:** Each MCP client session maintains an independent 3ds Max target binding and pipe channel (`select_max_instance` in one chat never hijacks another). Long-running operations stream live `notifications/progress` updates via `native:job_progress` and `mx.progress(...)`.
-- **Atomic Undo & Direct SDK (`_mx`):** Everything a `run_python` script mutates (`mx.tools.*`, `sdk`, `rt`/`pymxs`) is wrapped in a single undo transaction (`script_hold`) and rolled back automatically on error.
-- **Viewport Resilience:** Automatic in-process Nitrous paint flush before captures, auto-recovery when a closed `AGENT VIEWPORT` is reopened, and Python AABB framing fallback for procedural/boolean meshes.
+### 1. 给 AI 一张参考图
 
-### Quick Start
+![移动操作台多视图参考图](docs/images/mobile-console-reference.png)
 
-**Requirements:** Windows · Autodesk 3ds Max 2023–2027 · Python 3.13+
+可以这样提要求：
+
+> 请根据这张多视图参考图，在 3ds Max 中建立一台移动操作台。先分析各个视图，把它拆成底座、四个脚轮、支架、操作箱、屏幕、按钮、扬声器和顶部把手。先做整体结构，再补细节。图上没有尺寸，请先列出你准备采用的尺寸，等我确认后开始。
+
+这一步要先确定外形和比例。**参考图没有标注尺寸，AI 无法从图片中确定真实尺寸。** 本案例采用毫米作为建模单位，并进行了尺寸假设；这些假设不等于施工尺寸。
+
+### 2. 分步骤建立模型
+
+| 建模顺序 | 具体做什么 | 你需要看什么 |
+| --- | --- | --- |
+| 底座和脚轮 | 建立矩形底架、四角连接件和四个脚轮 | 底座比例是否合适，轮子有没有接地 |
+| 两侧支架 | 建立后立柱、斜撑和连接板 | 侧面倾斜方向、左右对称是否正确 |
+| 操作箱 | 建立有厚度的箱体、斜面和后盖 | 正面与侧面的轮廓是否符合参考图 |
+| 屏幕和控制区 | 建立凹入的屏幕、边框和三个按钮 | 屏幕位置、边框宽度、按钮间距 |
+| 把手和细节 | 增加顶部把手、扬声器孔、螺栓和脚轮结构 | 细节位置与参考图是否一致 |
+
+### 3. 查看实际建模结果
+
+下面是该案例已有的 **3ds Max 视口截图**，可以看到箱体、屏幕、按钮、支架、把手和四个脚轮。
+
+![移动操作台在 3ds Max 中的透视预览](docs/images/mobile-console-perspective.png)
+
+再从正面、右面、左面和背面检查，而不是只看一个好看的角度：
+
+![移动操作台正面、右面、左面和背面的检查截图](docs/images/mobile-console-four-views.png)
+
+你可以继续这样修改：
+
+> 请对照参考图检查左右支架的倾角、屏幕比例和把手高度。先告诉我差异，再逐项修改。每次修改后给我对应角度的截图，不要改动已经确认的其他部分。
+
+### 4. 保存为可以继续编辑的场景
+
+本地案例文件名：`移动操作台_多视图参考建模.max`。
+
+该案例包含分部件建立的模型，而不是把参考图贴在一块平面上。已有建模脚本中包含屏幕凹槽、扬声器穿孔、脚轮和紧固件等结构。截图用于展示已完成的模型，以上对话是教学示例，不是历史操作记录。
+
+**本仓库提供案例图片和说明，不包含这个 `.max` 文件。** 如需保存你自己建立的模型，可以对 AI 说：
+
+> 把当前模型另存为“移动操作台_AI建模_v01.max”。保存前告诉我完整路径；如果已经有同名文件，请另存新版本。
+
+## 这个项目能帮你做什么
+
+- **用中文描述建模要求**：让 AI 拆解结构、创建物体、调整尺寸和位置。
+- **参考图辅助建模**：结合多视图逐步还原外形，反复截图对照。
+- **修改已有模型**：按要求调整部件、材质、排列与命名。
+- **检查建模结果**：查看不同角度、检查尺寸和部件接触情况。
+- **继续制作场景**：配置材质、灯光与相机；需要出图时再让 AI 执行渲染。
+
+它需要配合一个支持 MCP 的 AI 客户端使用。**MCP 可以理解为 AI 与 3ds Max 之间的连接方式，本项目就是这座桥。** 建模效果也取决于 AI 能力、参考图清晰度和你给出的尺寸要求。
+
+## 安装教程
+
+### 先确认电脑上有哪些东西
+
+| 需要准备 | 用途 |
+| --- | --- |
+| Windows 电脑和 3ds Max 2023–2027 | 实际创建和编辑模型 |
+| 支持 MCP 的 AI 客户端 | 输入要求，例如 Claude Desktop、Cursor 等 |
+| Python 3.13 或更高版本、uv、Git | 运行服务、安装依赖和下载源码 |
+| 与 Max 版本匹配的原生桥接插件 | 让服务与 3ds Max 通信 |
+
+**请先看这一点：当前仓库是源码，未附带编译好的插件，也未提供本项目的一键安装包。** 新电脑从零安装还需要 Visual Studio 2022、CMake 和对应版本的 3ds Max SDK。只下载 ZIP 或运行 `uv sync`，不会自动完成插件安装。
+
+如果你电脑已经安装了可用的 `3dsmax-mcp` 桥接插件，可以先按下面步骤下载源码，再直接看“连接 AI 客户端”。已有插件版本仍需与当前代码兼容。
+
+### 第一步：下载项目
+
+安装 [Git](https://git-scm.com/downloads/win) 和 [uv](https://docs.astral.sh/uv/getting-started/installation/) 后，打开 PowerShell，逐行运行：
 
 ```powershell
-# 1. Install dependencies (or use the bundled Python 3.13 runtime)
+git clone https://github.com/sunzhaokai95/3dsmax-ai-modeling-mcp.git
+cd 3dsmax-ai-modeling-mcp
 uv sync
-
-# 2. Point local MCP clients (Antigravity / Claude / Cursor) to this checkout
-python switch_clients.py --local
-
-# 3. Verify all modules and live stdio MCP handshake
-python tests/test_local_iterations.py
 ```
 
-Manual MCP client entry (works cleanly with embedded Windows Python `._pth` runtimes):
+后续命令都在这个项目文件夹中运行。`uv sync` 会准备项目所需的 Python 环境和依赖，但不会编译 Max 插件。
+
+### 第二步：准备 Max 插件（首次安装需要）
+
+如果没有现成的兼容插件，需要从源码编译。下面以 **3ds Max 2027** 为例；其他版本必须把命令中的 `2027` 一起改为你的 Max 年份，并安装对应年份的 SDK。
+
+1. 安装 Visual Studio 2022，并选中“使用 C++ 的桌面开发”。
+2. 安装 CMake 和对应年份的 Autodesk 3ds Max SDK。
+3. 在项目目录执行下面的命令。
+
+```powershell
+cmake -S native -B native/build-2027 -G "Visual Studio 17 2022" -A x64 -DMAX_VERSION=2027
+cmake --build native/build-2027 --config Release
+
+New-Item -ItemType Directory -Force native\bin\mx_2027 | Out-Null
+Copy-Item native\build-2027\Release\mcp_bridge.gup native\bin\mcp_bridge_2027.gup
+Copy-Item native\build-2027\Release\python\_mx.*.pyd native\bin\mx_2027\
+```
+
+如果提示找不到 `max.h`，需要在第一条命令末尾补充 SDK 的实际路径，例如：
+
+```powershell
+-DMAXSDK_PATH="C:/Program Files/Autodesk/3ds Max 2027 SDK/maxsdk"
+```
+
+上面这一行是追加参数，不能单独运行。较早 Max 版本还需要匹配其内置 Python 的构建环境，详见[编译说明](docs/ADVANCED.md#building-the-native-bridge)。如果你不熟悉编译，可以把报错完整发给 AI 或请熟悉开发环境的人协助完成这一步。
+
+### 第三步：安装到 3ds Max
+
+先保存工作，**关闭所有 3ds Max 窗口**，再运行：
+
+```powershell
+uv run python install.py --tool-profile code
+```
+
+如果 Windows 弹出管理员权限请求，安装程序需要用它把插件放到 Autodesk 插件目录。安装程序也会安装建模指导文件，并尝试配置支持的 AI 客户端；请检查输出中是否有 `FAILED`，不要只看最后的 `done`。
+
+完成后重新打开 3ds Max。AI 客户端也需要重启或重新加载 MCP 配置。
+
+### 第四步：连接 AI 客户端
+
+如果安装后 AI 客户端里已经出现 `3dsmax-mcp`，先直接做下一节的连接测试。
+
+如果没有出现，在客户端的 MCP 设置中增加下面的服务。**把 `C:/你的目录/3dsmax-ai-modeling-mcp` 替换成你实际下载的文件夹路径。** 不同客户端的设置入口与外层格式可能不同，下面适用于使用 `mcpServers` JSON 配置的客户端：
+
+```json
+{
+  "mcpServers": {
+    "3dsmax-mcp": {
+      "command": "uv",
+      "args": [
+        "run",
+        "--directory",
+        "C:/你的目录/3dsmax-ai-modeling-mcp",
+        "python",
+        "run_server.py"
+      ]
+    }
+  }
+}
+```
+
+`3dsmax-mcp` 是程序使用的服务名；GitHub 仓库名是 `3dsmax-ai-modeling-mcp`，两者不同是正常的。如果客户端找不到 `uv`，把 `command` 改为你电脑上 `uv.exe` 的完整路径。
+
+已经使用独立安装环境的用户，也可以用该环境的 Python 启动源码：
 
 ```json
 {
   "mcpServers": {
     "3dsmax-mcp": {
       "command": "C:\\Program Files\\3dsmax-mcp\\runtime\\python.exe",
-      "args": ["C:\\path\\to\\3dsmax-mcp\\run_server.py"]
+      "args": ["C:\\你的目录\\3dsmax-ai-modeling-mcp\\run_server.py"]
     }
   }
 }
 ```
 
-### Example: Parametric Modeling + SoM Visual Grounding
+第二种写法仅适用于电脑上确实存在该 Python 路径、且依赖已安装的情况。
 
-```python
-arm = mx.box("折叠尺左臂", width=120, length=24, height=6, pos=(-50, 0, 0), pos_mode="ground")
-mx.boolean(arm, operation="subtract", cutters=[
-    {"name": "PivotHole", "shape": "cylinder", "size": [10, 10, 20], "pos": [0, 0, 3]}
-])
-cap = mx.capture_viewport(annotate=True, max_marks=12)
-mx.show(cap)
-result = {"marks": cap["marks"]}
-```
+## 第一次使用：照着发给 AI
 
----
+### 1. 测试是否连接成功
 
-## 🇨🇳 中文说明
+打开 3ds Max，在 AI 客户端的新对话里发送：
 
-面向 **Autodesk 3ds Max（2023–2027）** 的高性能 **Model Context Protocol (MCP)** 服务端与 C++ 原生桥接插件，支持 Claude、Cursor、Antigravity、Codex、OpenCode 等主流 AI 客户端。
+> 请使用 3dsmax-mcp 列出当前打开的 3ds Max 窗口，告诉我窗口名称和 PID。先不要修改场景。
 
-### 核心架构与功能迭代亮点
+**成功的标志：** AI 实际调用了工具，并返回正在运行的 Max 实例。如果打开了多个窗口，再告诉它你要操作哪一个。
 
-- **Code Mode 极简上下文（~2k tokens）**：默认仅向模型暴露 `run_python`、`lookup_docs` 与 4 个多实例路由工具，避免 180+ 个工具 JSON Schema 挤占上下文窗口。
-- **零 IPC 离线文档速查（`lookup_docs`）与中英文同义词检索**：无需占用 3ds Max 命名管道（渲染中或未启动 Max 也能毫秒级响应），支持批量查询多个工具完整签名、离线查阅 `sdk.*` 与内置工作流指南；`mx.find_tools` 内置中英文领域词库与同义词扩展（如直接搜索 `"布尔挖洞"`、`"穿模碰撞检测"`、`"视口空间标注"`）。
-- **O(1) 主线程零扫盘热启动与原生 UTF-8 传输**：将模块热更新扫描移至外部服务端做 `os.scandir` + 2 秒 TTL 缓存，3ds Max 主线程热态调用零磁盘 I/O（完整往返 ~15 ms）；命名管道与进程内桥接全面启用原生 UTF-8，彻底消除中文路径与节点名的 `\uXXXX` 体积膨胀。
-- **视口 Set-of-Mark（SoM）空间视觉标注**：调用 `capture_viewport(annotate=True)` 或 `mx.capture_viewport(annotate=True)` 时，自动将 3D 场景包围盒精准投影至图像平面，叠加防重叠 `[#序号 名称]` 标签、2D 像素框、边缘 `0.0..1.0` 归一化坐标刻度尺（直接对应 `pick_component` / `mx.pick` 坐标）与左下角世界 `XYZ` 三色轴向罗盘，并返回结构化 `marks` 坐标映射表。
-- **多会话实例隔离与实时进度通知**：不同 MCP 会话拥有独立的目标 3ds Max 绑定槽位与管道通道，多开对话并发控制不同 Max 窗口互不抢占；长耗时任务自动对接 `native:job_progress` 与 `mx.progress(...)` 推送实时进度条。
-- **跨 API 原子级 Undo 与微秒级 `_mx` SDK**：单次 `run_python` 脚本中混用的 `mx.tools.*`、`sdk`（nanobind C++ 绑定）与 `rt`/`pymxs` 修改统一包裹在一个撤销事务内，异常自动完整回滚。
-- **视口稳定性加固**：进程内截图前自动刷新 Nitrous 缓冲，支持 `AGENT VIEWPORT` 异常关闭自动恢复以及布尔/程序化几何体框选兜底。
+### 2. 先建一个简单物体
 
-### 快速开始
+> 请在当前 3ds Max 场景的空白位置创建一个名为“AI测试方块”的长方体，宽 100、长 60、高 40，使用当前场景单位。创建后告诉我实际尺寸，并给我一张视口截图。保留原有物体。
 
-**运行环境：** Windows · Autodesk 3ds Max 2023–2027 · Python 3.13+
+**成功的标志：** Max 中真的出现了方块，而且 AI 能返回结果截图。只在聊天里输出代码不代表已经完成建模。
 
-```powershell
-# 1. 同步 Python 依赖（或直接复用独立 Python 3.13 运行时）
-uv sync
+### 3. 换成自己的参考图
 
-# 2. 一键将本机 AI 客户端（Antigravity / Claude / Cursor）接入本仓库
-python switch_clients.py --local
+上传参考图后，把下面这段一起发给 AI：
 
-# 3. 运行自动化验证套件（语法跨版本检查、双语检索、SoM 标注、多会话隔离与 stdio 握手）
-python tests/test_local_iterations.py
-```
+> 请根据参考图在 3ds Max 中建模。先分析结构和缺失信息，列出需要我确认的尺寸。确认后按“整体比例 → 主体结构 → 小部件 → 材质”的顺序执行。每完成一阶段给我截图检查。不要清空当前场景，不要覆盖原文件。
 
-如需恢复原版安装配置，执行：
+描述越具体，越容易得到符合预期的结果。最好提供：**正面和侧面参考图、总宽/深/高、单位、关键部件尺寸、需要保留或修改的对象**。
 
-```powershell
-python switch_clients.py --restore
-```
+### 4. 用对话继续修改
 
----
+以移动操作台为例：
 
-## License
+- “把屏幕向上移动 20 毫米，其他部件不变。”
+- “把四个轮子改成直径 100 毫米，并调整底座，保证轮子接地。”
+- “给我正面和右侧截图，我想检查操作箱的倾斜角度。”
+- “将金属支架改成深灰色，屏幕保留原来的材质。”
 
-Released under the [MIT License](LICENSE). Based on the open-source `3dsmax-mcp` architecture (`Copyright (c) 2025 Oğulcan Sarıca - clone.llc`) with independent feature extensions and engineering enhancements.
+模型确认后，再要求保存新版本；需要效果图时，再要求 AI 布置灯光、相机并渲染。
+
+## 常见问题
+
+| 遇到的问题 | 可以怎样处理 |
+| --- | --- |
+| AI 只给代码，没有实际建模 | 明确要求使用 `3dsmax-mcp` 执行，并检查客户端是否已启用服务 |
+| 找不到 Max 窗口 | 确认 Max 已启动、桥接插件安装成功，并在安装后重启过 Max |
+| 多开 Max 后操作错窗口 | 先列出实例，再按 PID 选择目标窗口 |
+| 找不到 `uv` 或 Python | 检查安装和 PATH；客户端配置可以改用可执行文件的完整路径 |
+| 编译提示找不到 SDK | 检查 SDK 年份和 `MAXSDK_PATH`，确保与目标 Max 版本一致 |
+| 安装后仍连接失败 | 检查安装输出里的错误、插件是否匹配 Max 年份、客户端路径是否指向本项目 |
+| 做出来的比例不对 | 提供明确的总尺寸和单位，先确认整体外形，再制作细节 |
+| AI 不知道某个工具怎么用 | 让它先查 `lookup_docs`，或使用中文搜索工具说明，再执行 |
+
+## 给开发者
+
+默认使用 `code` 模式，由 AI 编写 Python 完成多步操作。可查询离线工具文档、用中英文检索建模工具，并在截图中标注物体位置；不同 MCP 会话可以分别选择 Max 实例。
+
+- [脚本 API 参考](docs/mx-sdk-reference.md)
+- [安装细节与原生插件编译](docs/ADVANCED.md)
+- [建模工作流与工具使用指南](skills/3dsmax-mcp-dev/SKILL.md)
+
+## 许可证
+
+采用 [MIT License](LICENSE)。使用、修改和分发时，请保留 LICENSE 中的版权与许可声明。
